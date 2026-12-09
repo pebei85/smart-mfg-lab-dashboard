@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Manufacturing System Lab Information Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050607;
+    --panel: #111416;
+    --panel2: #171a1c;
+    --white: #f4f4f0;
+    --muted: #a9adae;
+    --yellow: #dfff36;
+    --alert: #ff5c39;
+    --ok: #5cff8d;
+    --line: #34393b;
+    --pixel-font: "Doto", "Determination", "Minecraft", "Courier New", monospace;
+    --body-font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--white); }
+  body {
+    font-family: var(--body-font);
+    padding: clamp(18px, 3vw, 48px);
+    overflow-x: hidden;
+  }
+  .board {
+    width: min(1600px, 100%);
+    margin: 0 auto;
+    min-height: calc(100vh - clamp(36px, 6vw, 96px));
+    display: flex;
+    flex-direction: column;
+    gap: clamp(18px, 2.2vw, 32px);
+    position: relative;
+  }
+  .board:before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .12;
+    background-image: radial-gradient(circle, #b9c0c0 0.7px, transparent 0.9px);
+    background-size: 5px 5px;
+    mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
+  }
+  header, .greeting, .info-grid, .wide-grid, footer { position: relative; z-index: 1; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; border-bottom:1px solid var(--line); padding-bottom:18px; }
+  .eyebrow { color:var(--yellow); font: 700 1rem var(--pixel-font); letter-spacing:.06em; }
+  .department { color:var(--muted); font-size:clamp(.7rem, 1vw, .95rem); letter-spacing:.16em; margin-top:9px; }
+  .datebox { text-align:right; }
+  .day { font: 700 clamp(1rem, 2vw, 1.65rem) var(--pixel-font); }
+  .date { color:var(--yellow); font: 700 clamp(.85rem, 1.4vw, 1.15rem) var(--pixel-font); margin-top:7px; }
+  .clock { color:var(--muted); font: 700 clamp(.8rem, 1.2vw, 1rem) var(--pixel-font); margin-top:7px; }
+  .greeting { padding:clamp(10px, 1.6vw, 22px) 0; }
+  .hello { color:var(--white); font: 700 clamp(1.1rem, 2.4vw, 2rem) var(--pixel-font); letter-spacing:.04em; }
+  h1 { color:var(--yellow); font: 800 clamp(2.1rem, 6.2vw, 6rem)/1.13 var(--pixel-font); margin:12px 0 14px; letter-spacing:.02em; overflow-wrap:anywhere; }
+  .tagline { color:#d1d3ce; font-size:clamp(1rem, 1.6vw, 1.4rem); }
+  .info-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; }
+  .panel { background:linear-gradient(145deg, var(--panel2), var(--panel)); border:1px solid #24292b; border-radius:5px; padding:clamp(15px, 1.8vw, 25px); min-height:150px; display:flex; flex-direction:column; justify-content:space-between; gap:14px; transition: border-color .3s ease; }
+  .panel.is-alert { border-color: rgba(255, 92, 57, .55); }
+  .label { color:var(--yellow); font: 700 clamp(.75rem, 1.15vw, 1rem) var(--pixel-font); letter-spacing:.04em; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .badge { font-size:.72rem; color:var(--muted); }
+  .value { color:var(--white); font: 800 clamp(1.25rem, 2.2vw, 2.2rem) var(--pixel-font); line-height:1.2; overflow-wrap:anywhere; }
+  .value.status-ok { color: var(--ok); }
+  .value.status-alert { color: var(--alert); }
+  .detail { color:var(--muted); font-size:clamp(.8rem, 1.1vw, 1rem); line-height:1.45; }
+
+  /* Weather icon + temperature row */
+  .weather-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .weather-icon {
+    width: clamp(36px, 3.2vw, 48px);
+    height: clamp(36px, 3.2vw, 48px);
+    flex-shrink: 0;
+    color: var(--yellow);
+  }
+
+  .wide-grid { display:grid; grid-template-columns:1fr 1.15fr; gap:14px; }
+  .notice { min-height:135px; }
+  .notice .value { font-size:clamp(1.1rem, 1.8vw, 1.7rem); }
+  .fade-swap { transition: opacity .25s ease; }
+  .fade-swap.fading { opacity: 0.25; }
+
+  /* Subtle split-flap pulse on update */
+  @keyframes flapTick {
+    0% { transform: scaleY(0.92); opacity: 0.7; }
+    60% { transform: scaleY(1.03); opacity: 1; }
+    100% { transform: scaleY(1); opacity: 1; }
+  }
+  .flap-active {
+    display: inline-block;
+    animation: flapTick 0.35s ease-out;
+  }
+
+  footer { margin-top:auto; border-top:1px solid var(--line); padding-top:15px; display:flex; justify-content:space-between; gap:16px; color:var(--yellow); font: 700 clamp(.65rem, 1vw, .9rem) var(--pixel-font); letter-spacing:.04em; }
+  .ticker { overflow:hidden; white-space:nowrap; min-width:0; }
+  .ticker span { display:inline-block; padding-left:100%; animation:scroll 24s linear infinite; }
+  @keyframes scroll { from { transform:translateX(0); } to { transform:translateX(-100%); } }
+  @media (max-width: 900px) { .info-grid { grid-template-columns:repeat(2, 1fr); } }
+  @media (max-width: 600px) {
+    body { padding:18px; }
+    header { align-items:flex-start; }
+    .department { max-width:220px; line-height:1.5; }
+    .info-grid, .wide-grid { grid-template-columns:1fr; }
+    .panel { min-height:125px; }
+    footer { flex-direction:column; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ticker span { animation:none; padding-left:0; } }
+</style>
+</head>
+<body>
+<main class="board">
+  <header>
+    <div>
+      <div class="eyebrow">SMART MANUFACTURING SYSTEM LAB // INFORMATION SYSTEM</div>
+      <div class="department">INDUSTRIAL AUTOMATION &amp; ROBOTIC · TVETMARA KUANTAN</div>
+    </div>
+    <div class="datebox">
+      <div class="day" id="day">WEDNESDAY</div>
+      <div class="date" id="date">09 DECEMBER 2026</div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <section class="greeting">
+    <div class="hello" id="greeting">WELCOME,</div>
+    <h1>FUTURE ENGINEERS!</h1>
+    <div class="tagline" id="tagline">It's a great day to learn, create and automate.</div>
+  </section>
+
+  <section class="info-grid">
+    <article class="panel">
+      <div class="label"><span>LOCAL WEATHER</span><span class="badge">KUANTAN</span></div>
+      <div class="weather-row">
+        <div class="weather-icon" id="weather-icon" aria-hidden="true"></div>
+        <div class="value" id="weather-val">--°C</div>
+      </div>
+      <div class="detail" id="weather-detail">Connecting to Kuantan weather station...</div>
+    </article>
+    <article class="panel">
+      <div class="label"><span>ACADEMIC WEEK</span><span class="badge" id="semester-badge">SESSION</span></div>
+      <div class="value" id="week-val">WEEK --</div>
+      <div class="detail" id="week-detail">Calculating academic calendar...</div>
+    </article>
+    <article class="panel">
+      <div class="label"><span>NEXT DEADLINE</span><span class="badge" id="deadline-count"></span></div>
+      <div class="value" id="deadline-val">-- ---</div>
+      <div class="detail fade-swap" id="deadline-detail">Syncing assessment schedule...</div>
+    </article>
+    <article class="panel" id="status-panel">
+      <div class="label"><span>LAB STATUS</span><span class="badge" id="equip-count"></span></div>
+      <div class="value status-ok" id="status-val">READY</div>
+      <div class="detail fade-swap" id="status-detail">All equipment operational. Check notices before use.</div>
+    </article>
+  </section>
+
+  <section class="wide-grid">
+    <article class="panel notice">
+      <div class="label"><span>SAFETY REMINDER</span><span class="badge" id="safety-count"></span></div>
+      <div class="value" id="safety-val">SAFETY FIRST</div>
+      <div class="detail fade-swap" id="safety-detail">Wear appropriate personal protective equipment in the workshop.</div>
+    </article>
+    <article class="panel notice">
+      <div class="label"><span>ANNOUNCEMENT</span><span class="badge" id="ann-count"></span></div>
+      <div class="value" id="ann-val">WELCOME TO SMART MANUFACTURING SYSTEM LAB</div>
+      <div class="detail fade-swap" id="ann-detail">Syncing lab announcements...</div>
+    </article>
+  </section>
+
+  <footer>
+    <div class="ticker"><span id="ticker-text">LEARN · BUILD · AUTOMATE · INNOVATE　　◆　　THINK SAFELY · WORK PRECISELY　　◆　　WELCOME TO SMART MANUFACTURING SYSTEM LAB</span></div>
+    <div id="sync-status">SMART MANUFACTURING SYSTEM LAB · TVETMARA KUANTAN</div>
+  </footer>
+</main>
+
+<script>
+  // ================= CONFIGURATION =================
+  const CONFIG = {
+    SHEET_API_URL: "https://script.google.com/macros/s/AKfycbwpiqnEP1NUa38y90791QBL8bA07AYyhHu8IoxQPuK0z34sjEHS9pZNgM2RpA34lHw/exec",
+
+    // Week 1 Monday (YYYY-MM-DD): 2026-06-29 puts Monday 2026-12-07 in Week 24 (10 Dec 2026 = Week 24 of 26)
+    SEMESTER_START: "2026-06-29",
+    TOTAL_WEEKS: 26,
+    CURRENT_WEEK_OVERRIDE: null,
+    PHASE_LABEL: "SEMESTER BREAK",
+    SESSION_LABEL: "SESSION JUL-DEC 2026",
+
+    // Automatic session rollover: starts JAN-JUNE 2027 Week 01 on Monday 2026-12-28 through Week 26
+    AUTO_SESSION_SWITCH: true,
+    NEXT_SESSION_START: "2026-12-28",
+    NEXT_SESSION_LABEL: "SESSION JAN–JUNE 2027",
+    NEXT_SESSION_TOTAL_WEEKS: 26,
+    NEXT_SESSION_PHASE_LABEL: "LECTURE & PRACTICAL",
+
+    // Kuantan coordinates for Open-Meteo
+    LAT: 3.8077,
+    LON: 103.3260,
+
+    // Rotation & sync intervals (milliseconds)
+    ROTATE_MS: 8000,
+    SHEET_REFRESH_MS: 60000,
+    WEATHER_REFRESH_MS: 900000
+  };
+  // =================================================
+
+  const $ = (id) => document.getElementById(id);
+
+  // State buckets for rotating panels
+  const state = {
+    announcements: [],
+    safety: [],
+    equipment: [],
+    assessments: [],
+    idx: { ann: 0, safety: 0, equip: 0, assess: 0 }
+  };
+
+  // AIRPORT SPLIT-FLAP SCRAMBLE EFFECT
+  const FLAP_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/:. ";
+  function splitFlapText(el, finalText, durationMs = 420) {
+    const target = String(finalText);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.textContent = target;
+      return;
+    }
+    el.classList.remove('flap-active');
+    void el.offsetWidth;
+    el.classList.add('flap-active');
+
+    const startTime = performance.now();
+    const len = target.length;
+
+    function frame(now) {
+      const progress = Math.min((now - startTime) / durationMs, 1);
+      const lockedCount = Math.floor(progress * len);
+      let out = "";
+      for (let i = 0; i < len; i++) {
+        if (i < lockedCount || target[i] === " ") {
+          out += target[i];
+        } else {
+          out += FLAP_CHARS[Math.floor(Math.random() * FLAP_CHARS.length)];
+        }
+      }
+      el.textContent = out;
+      if (progress < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        el.textContent = target;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // DOT-MATRIX / PIXEL-GRID WEATHER ICONS (16x16 SVG viewBox)
+  const WEATHER_ICONS = {
+    sun: `<svg viewBox="0 0 16 16" fill="currentColor">
+      <rect x="7" y="1" width="2" height="2"/><rect x="7" y="13" width="2" height="2"/>
+      <rect x="1" y="7" width="2" height="2"/><rect x="13" y="7" width="2" height="2"/>
+      <rect x="3" y="3" width="1.5" height="1.5"/><rect x="11.5" y="3" width="1.5" height="1.5"/>
+      <rect x="3" y="11.5" width="1.5" height="1.5"/><rect x="11.5" y="11.5" width="1.5" height="1.5"/>
+      <rect x="5" y="5" width="6" height="6" rx="1"/>
+    </svg>`,
+    partlyCloudy: `<svg viewBox="0 0 16 16" fill="currentColor">
+      <rect x="4" y="2" width="1.5" height="1.5" opacity="0.85"/>
+      <rect x="1.5" y="4.5" width="1.5" height="1.5" opacity="0.85"/>
+      <rect x="7" y="3" width="1.5" height="1.5" opacity="0.85"/>
+      <rect x="3.5" y="4" width="4" height="4" rx="0.5" opacity="0.9"/>
+      <path d="M6 7h4a3 3 0 0 1 3 3 2.5 2.5 0 0 1-2.5 2.5h-6A2.5 2.5 0 0 1 2 10a2.5 2.5 0 0 1 2.5-2.5H6z"/>
+    </svg>`,
+    cloud: `<svg viewBox="0 0 16 16" fill="currentColor">
+      <path d="M5.5 4.5A3.5 3.5 0 0 1 12.3 6 2.8 2.8 0 0 1 14.5 8.8 2.8 2.8 0 0 1 11.7 11.5H4.2A2.7 2.7 0 0 1 1.5 8.8a2.7 2.7 0 0 1 2.4-2.7A3.5 3.5 0 0 1 5.5 4.5z"/>
+    </svg>`,
+    rain: `<svg viewBox="0 0 16 16" fill="currentColor">
+      <path d="M5.5 2.5A3.3 3.3 0 0 1 12 4a2.6 2.6 0 0 1 2.2 2.6A2.6 2.6 0 0 1 11.6 9.2H4.2A2.5 2.5 0 0 1 1.7 6.7a2.5 2.5 0 0 1 2.2-2.5A3.3 3.3 0 0 1 5.5 2.5z"/>
+      <rect x="4" y="10.8" width="1.6" height="2.4" rx="0.4" opacity="0.9"/>
+      <rect x="7.2" y="11.8" width="1.6" height="2.4" rx="0.4"/>
+      <rect x="10.4" y="10.8" width="1.6" height="2.4" rx="0.4" opacity="0.9"/>
+    </svg>`,
+    storm: `<svg viewBox="0 0 16 16" fill="currentColor">
+      <path d="M5.5 2A3.3 3.3 0 0 1 12 3.5a2.6 2.6 0 0 1 2.2 2.6A2.6 2.6 0 0 1 11.6 8.7H4.2A2.5 2.5 0 0 1 1.7 6.2a2.5 2.5 0 0 1 2.2-2.5A3.3 3.3 0 0 1 5.5 2z"/>
+      <polygon points="8.5,8.5 5.8,12 7.8,12 6.8,15.2 10.5,11.2 8.4,11.2" fill="#ff5c39"/>
+    </svg>`
+  };
+
+  function getWeatherIconSVG(code) {
+    if (code === 0 || code === 1) return WEATHER_ICONS.sun;
+    if (code === 2) return WEATHER_ICONS.partlyCloudy;
+    if (code === 3 || code === 45 || code === 48) return WEATHER_ICONS.cloud;
+    if (code >= 95) return WEATHER_ICONS.storm;
+    return WEATHER_ICONS.rain;
+  }
+
+  // 1. CLOCK & GREETING
+  function updateDateTime() {
+    const now = new Date();
+    $('day').textContent = new Intl.DateTimeFormat('en-MY', { weekday: 'long' }).format(now).toUpperCase();
+    $('date').textContent = new Intl.DateTimeFormat('en-MY', {
+      day: '2-digit', month: 'long', year: 'numeric'
+    }).format(now).toUpperCase();
+    $('clock').textContent = new Intl.DateTimeFormat('en-MY', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }).format(now);
+
+    const hour = now.getHours();
+    $('greeting').textContent = hour < 12 ? 'GOOD MORNING,' : hour < 18 ? 'GOOD AFTERNOON,' : 'GOOD EVENING,';
+    updateHourlyTagline(now, hour);
+  }
+
+  const MOTIVATIONAL_QUOTES = [
+    "It's a great morning to learn, create and automate.",
+    "Precision in every signal, safety in every motion.",
+    "Turn ideas into working systems—one logic rung at a time.",
+    "Great engineers test, measure, refine, and build with care.",
+    "Automation starts with curiosity and disciplined practice.",
+    "Measure twice, wire cleanly, and verify every state.",
+    "Every prototype today is a smarter process tomorrow.",
+    "Stay sharp, follow safety standards, and keep building.",
+    "Complex machines become simple when broken into clear steps.",
+    "Good engineering blends creativity with strict attention to detail.",
+    "Keep learning, keep creating, keep innovating.",
+    "Reliability is earned through careful calibration and testing.",
+    "Think like a systems builder—see the whole process in motion.",
+    "Small improvements in setup save hours of troubleshooting later.",
+    "Respect the hardware, master the code, and own your craft."
+  ];
+
+  let lastQuoteHourKey = null;
+  let currentQuoteIndex = 0;
+
+  function updateHourlyTagline(now, hour) {
+    const hourKey = `${toLocalISO(now)}-${hour}`;
+    if (hourKey !== lastQuoteHourKey) {
+      lastQuoteHourKey = hourKey;
+      let nextIdx = Math.floor(Math.random() * MOTIVATIONAL_QUOTES.length);
+      if (nextIdx === currentQuoteIndex && MOTIVATIONAL_QUOTES.length > 1) {
+        nextIdx = (nextIdx + 1) % MOTIVATIONAL_QUOTES.length;
+      }
+      currentQuoteIndex = nextIdx;
+      $('tagline').textContent = MOTIVATIONAL_QUOTES[currentQuoteIndex];
+    }
+  }
+
+  // 2. ACADEMIC WEEK (Monday-based weeks 1..26 per session, with rollover to JAN-JUNE 2027)
+  function updateAcademicWeek() {
+    const todayStr = todayISO();
+    const nowMidnight = new Date(todayStr + "T00:00:00");
+
+    const baseStart = parseSheetDate(CONFIG.SEMESTER_START);
+    const baseStartISO = baseStart ? toLocalISO(baseStart) : "";
+    const baseTotalWeeks = CONFIG.TOTAL_WEEKS || 26;
+
+    const nextStart = parseSheetDate(CONFIG.NEXT_SESSION_START);
+    const nextStartISO = nextStart ? toLocalISO(nextStart) : "";
+    const nextTotalWeeks = CONFIG.NEXT_SESSION_TOTAL_WEEKS || 26;
+
+    // Roll into NEXT_SESSION once today >= NEXT_SESSION_START (Monday 2026-12-28)
+    const switchedToNextSession = Boolean(
+      CONFIG.AUTO_SESSION_SWITCH && nextStartISO && todayStr >= nextStartISO
+    );
+
+    const activeSessionLabel = switchedToNextSession
+      ? CONFIG.NEXT_SESSION_LABEL
+      : CONFIG.SESSION_LABEL;
+    const activeStart = switchedToNextSession ? nextStart : baseStart;
+    const activeStartDisplay = switchedToNextSession ? CONFIG.NEXT_SESSION_START : CONFIG.SEMESTER_START;
+    const activeTotalWeeks = switchedToNextSession ? nextTotalWeeks : baseTotalWeeks;
+    const activePhaseLabel = switchedToNextSession
+      ? (CONFIG.NEXT_SESSION_PHASE_LABEL || "")
+      : CONFIG.PHASE_LABEL;
+
+    $('semester-badge').textContent = activeSessionLabel;
+
+    const startMidnight = activeStart ? new Date(toLocalISO(activeStart) + "T00:00:00") : nowMidnight;
+    const diffDays = Math.floor((nowMidnight - startMidnight) / (1000 * 60 * 60 * 24));
+    // Every new week starts on Monday (7-day blocks from activeStart)
+    const calcWeek = Math.floor(diffDays / 7) + 1;
+
+    const week = (typeof CONFIG.CURRENT_WEEK_OVERRIDE === "number" && CONFIG.CURRENT_WEEK_OVERRIDE > 0 && !switchedToNextSession)
+      ? CONFIG.CURRENT_WEEK_OVERRIDE
+      : calcWeek;
+
+    if (week < 1) {
+      $('week-val').textContent = "PRE-SEM";
+      $('week-detail').textContent = `Week 01 starts ${formatDisplayDate(activeStartDisplay)}.`;
+    } else if (week <= activeTotalWeeks) {
+      $('week-val').textContent = `WEEK ${String(week).padStart(2, '0')}`;
+      $('week-detail').textContent = activePhaseLabel
+        ? `${activePhaseLabel} · Week ${week} of ${activeTotalWeeks}`
+        : `Week ${week} of ${activeTotalWeeks}`;
+    } else {
+      $('week-val').textContent = "SESSION END";
+      $('week-detail').textContent = `Completed ${activeTotalWeeks} of ${activeTotalWeeks} weeks.`;
+    }
+  }
+
+  // 3. WEATHER (Open-Meteo, no API key needed)
+  const WEATHER_CODES = {
+    0: "Clear Sky", 1: "Mainly Clear", 2: "Partly Cloudy", 3: "Overcast",
+    45: "Foggy", 48: "Fog", 51: "Light Drizzle", 53: "Drizzle", 55: "Heavy Drizzle",
+    61: "Light Rain", 63: "Moderate Rain", 65: "Heavy Rain",
+    80: "Rain Showers", 81: "Moderate Showers", 82: "Heavy Showers",
+    95: "Thunderstorm", 96: "Thunderstorm + Hail", 99: "Severe Thunderstorm"
+  };
+
+  async function fetchWeather() {
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${CONFIG.LAT}&longitude=${CONFIG.LON}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FKuala_Lumpur`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const cur = data.current;
+      const desc = WEATHER_CODES[cur.weather_code] || "Ambient Conditions";
+      $('weather-icon').innerHTML = getWeatherIconSVG(cur.weather_code);
+      $('weather-val').textContent = `${Math.round(cur.temperature_2m)}°C`;
+      $('weather-detail').textContent = `${desc} · Humidity ${cur.relative_humidity_2m}%`;
+    } catch (err) {
+      $('weather-icon').innerHTML = WEATHER_ICONS.cloud;
+      $('weather-detail').textContent = "Weather feed offline. Check network connection.";
+    }
+  }
+
+  // 4. GOOGLE SHEETS DATA FEED & DATE HELPERS
+  function isTrue(val) {
+    return val === true || String(val).trim().toUpperCase() === "TRUE";
+  }
+
+  function parseSheetDate(val) {
+    if (!val) return null;
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+      return new Date(str + "T00:00:00");
+    }
+    const d = new Date(str);
+    return isNaN(d) ? null : d;
+  }
+
+  function toLocalISO(dateObj) {
+    if (!dateObj) return "";
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kuala_Lumpur',
+      year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(dateObj);
+  }
+
+  function todayISO() {
+    return toLocalISO(new Date());
+  }
+
+  function formatDisplayDate(val) {
+    const d = parseSheetDate(val);
+    if (!d) return val ? String(val) : "-- ---";
+    return new Intl.DateTimeFormat('en-MY', {
+      timeZone: 'Asia/Kuala_Lumpur',
+      day: '2-digit', month: 'short', year: 'numeric'
+    }).format(d).toUpperCase();
+  }
+
+  function daysUntil(val) {
+    const d = parseSheetDate(val);
+    if (!d) return 0;
+    const target = new Date(toLocalISO(d) + "T00:00:00");
+    const today = new Date(todayISO() + "T00:00:00");
+    return Math.round((target - today) / (1000 * 60 * 60 * 24));
+  }
+
+  async function fetchSheetData() {
+    try {
+      const res = await fetch(CONFIG.SHEET_API_URL);
+      const data = await res.json();
+      const today = todayISO();
+
+      const getField = (row, keys) => {
+        for (const k of keys) {
+          if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== "") return row[k];
+        }
+        return "";
+      };
+
+      // Support optional dedicated announcement tab/key (e.g. data.lab_announcements / data.announcement)
+      // while keeping data.announcements as primary source
+      const rawAnnouncements = Array.isArray(data.announcements) && data.announcements.length > 0
+        ? data.announcements
+        : (data.lab_announcements || data.announcement || []);
+
+      const activeNotices = rawAnnouncements.filter(row => {
+        const activeVal = getField(row, ["active", "status"]);
+        if (activeVal !== "" && !isTrue(activeVal)) return false;
+        // Note: start_date / end_date are NOT used to hide rows so scheduled upcoming
+        // notices (like future dates) remain visible on the display board
+        return true;
+      });
+
+      state.safety = activeNotices.filter(r => String(getField(r, ["title", "TITLE"])).toUpperCase().includes("SAFETY"));
+      state.announcements = activeNotices.filter(r => !String(getField(r, ["title", "TITLE"])).toUpperCase().includes("SAFETY"));
+      state.equipment = (data.equipment || []).filter(row => isTrue(row.active));
+
+      const getDueRaw = (row) => row.due_date ?? row['due date'] ?? row.dueDate ?? "";
+
+      state.assessments = (data.assessments || [])
+        .filter(row => {
+          if (!isTrue(row.active)) return false;
+          const dueISO = toLocalISO(parseSheetDate(getDueRaw(row)));
+          return !dueISO || dueISO >= today;
+        })
+        .sort((a, b) => {
+          const da = toLocalISO(parseSheetDate(getDueRaw(a)));
+          const db = toLocalISO(parseSheetDate(getDueRaw(b)));
+          return da.localeCompare(db);
+        });
+
+      renderPanels(false);
+
+      const syncTime = new Intl.DateTimeFormat('en-MY', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+      $('sync-status').textContent = `LAST SYNC ${syncTime} · TVETMARA KUANTAN`;
+    } catch (err) {
+      $('sync-status').textContent = "SHEET SYNC ERROR · RETRYING";
+    }
+  }
+
+  function updateCard(valEl, detailEl, newVal, newDetail, animate) {
+    if (animate) {
+      splitFlapText(valEl, newVal);
+      detailEl.classList.add('fading');
+      setTimeout(() => {
+        detailEl.textContent = newDetail;
+        detailEl.classList.remove('fading');
+      }, 200);
+    } else {
+      valEl.textContent = newVal;
+      detailEl.textContent = newDetail;
+    }
+  }
+
+  function renderPanels(animate = true) {
+    // --- Assessments ---
+    if (state.assessments.length > 0) {
+      const i = state.idx.assess % state.assessments.length;
+      const item = state.assessments[i];
+      const rawDue = item.due_date ?? item['due date'] ?? item.dueDate ?? "";
+      const diff = daysUntil(rawDue);
+      const dueTag = diff === 0 ? "DUE TODAY" : diff === 1 ? "TOMORROW" : `IN ${diff} DAYS`;
+      $('deadline-count').textContent = state.assessments.length > 1 ? `${i + 1}/${state.assessments.length} · ${dueTag}` : dueTag;
+      updateCard(
+        $('deadline-val'),
+        $('deadline-detail'),
+        formatDisplayDate(rawDue),
+        `${item.subject} — ${item.assessment}${item.notes ? ' (' + item.notes + ')' : ''}`,
+        animate && state.assessments.length > 1
+      );
+    } else {
+      $('deadline-count').textContent = "";
+      updateCard($('deadline-val'), $('deadline-detail'), "NO UPCOMING", "No active assessment deadlines scheduled.", false);
+    }
+
+    // --- Equipment / Lab Status ---
+    const statusPanel = $('status-panel');
+    const statusVal = $('status-val');
+    if (state.equipment.length > 0) {
+      const i = state.idx.equip % state.equipment.length;
+      const eq = state.equipment[i];
+      const isAlert = !String(eq.status).toUpperCase().includes("READY") && !String(eq.status).toUpperCase().includes("OPERATIONAL");
+      statusPanel.classList.toggle('is-alert', isAlert);
+      statusVal.classList.toggle('status-alert', isAlert);
+      statusVal.classList.toggle('status-ok', !isAlert);
+      $('equip-count').textContent = state.equipment.length > 1 ? `${i + 1}/${state.equipment.length}` : eq.status;
+      const rawSched = eq.expected_return ?? eq['expected return'] ?? eq.schedule_date ?? eq['schedule date'] ?? eq.perform_on ?? eq['perform on'] ?? eq.date ?? "";
+      const sched = rawSched ? ` : ${formatDisplayDate(rawSched)}` : "";
+      updateCard(
+        statusVal,
+        $('status-detail'),
+        eq.equipment.toUpperCase(),
+        `${eq.status}${eq.reason ? ': ' + eq.reason : ''}${sched}`,
+        animate && state.equipment.length > 1
+      );
+    } else {
+      statusPanel.classList.remove('is-alert');
+      statusVal.classList.remove('status-alert');
+      statusVal.classList.add('status-ok');
+      $('equip-count').textContent = "";
+      updateCard(statusVal, $('status-detail'), "ALL READY", "All lab machines and workstations operational.", false);
+    }
+
+    const pickNoticeField = (row, keys) => {
+      for (const k of keys) {
+        if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== "") return String(row[k]).trim();
+      }
+      return "";
+    };
+
+    // --- Safety Reminder (no date appended) ---
+    if (state.safety.length > 0) {
+      const i = state.idx.safety % state.safety.length;
+      const s = state.safety[i];
+      const sTitle = pickNoticeField(s, ["title", "TITLE"]) || "SAFETY REMINDER";
+      const sMsg = pickNoticeField(s, ["message", "MESSAGE", "announcement", "details", "note", "notes"]);
+      $('safety-count').textContent = state.safety.length > 1 ? `${i + 1}/${state.safety.length}` : "";
+      updateCard($('safety-val'), $('safety-detail'), sTitle.toUpperCase(), sMsg, animate && state.safety.length > 1);
+    } else {
+      $('safety-count').textContent = "";
+      updateCard($('safety-val'), $('safety-detail'), "SAFETY FIRST", "Wear appropriate personal protective equipment in the workshop.", false);
+    }
+
+    // --- Announcements (prioritize LAB ANNOUNCEMENT; message on main line, date on detail line) ---
+    const labAnnouncements = state.announcements.filter(r =>
+      String(pickNoticeField(r, ["title", "TITLE"])).toUpperCase().includes("LAB ANNOUNCEMENT")
+    );
+    const annPool = labAnnouncements.length > 0 ? labAnnouncements : state.announcements;
+
+    if (annPool.length > 0) {
+      const i = state.idx.ann % annPool.length;
+      const a = annPool[i];
+      const aMsg = pickNoticeField(a, ["message", "MESSAGE", "announcement", "details", "note", "notes"]) || "WELCOME TO SMART MANUFACTURING SYSTEM LAB";
+      const aStart = pickNoticeField(a, ["start_date", "start date", "startDate", "date", "DATE"]);
+      const aEnd = pickNoticeField(a, ["end_date", "end date", "endDate"]);
+      const aDateStr = aStart
+        ? (aEnd && toLocalISO(parseSheetDate(aEnd)) !== toLocalISO(parseSheetDate(aStart))
+            ? `${formatDisplayDate(aStart)} – ${formatDisplayDate(aEnd)}`
+            : formatDisplayDate(aStart))
+        : "No new announcements posted.";
+      $('ann-count').textContent = annPool.length > 1 ? `${i + 1}/${annPool.length}` : "";
+      updateCard($('ann-val'), $('ann-detail'), aMsg.toUpperCase(), aDateStr, animate && annPool.length > 1);
+    } else {
+      $('ann-count').textContent = "";
+      updateCard($('ann-val'), $('ann-detail'), "WELCOME TO SMART MANUFACTURING SYSTEM LAB", "No new announcements posted.", false);
+    }
+  }
+
+  function rotateItems() {
+    state.idx.ann++;
+    state.idx.safety++;
+    state.idx.equip++;
+    state.idx.assess++;
+    renderPanels(true);
+  }
+
+  // INIT
+  $('weather-icon').innerHTML = WEATHER_ICONS.partlyCloudy;
+  updateDateTime();
+  updateAcademicWeek();
+  fetchWeather();
+  fetchSheetData();
+
+  setInterval(updateDateTime, 1000);
+  setInterval(updateAcademicWeek, 60000);
+  setInterval(rotateItems, CONFIG.ROTATE_MS);
+  setInterval(fetchSheetData, CONFIG.SHEET_REFRESH_MS);
+  setInterval(fetchWeather, CONFIG.WEATHER_REFRESH_MS);
+</script>
+</body>
+</html>
